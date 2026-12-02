@@ -18,7 +18,7 @@ from entry_priority import assess_setup,trade_annotations,supertrend_annotations
 from candidate_history import record_candidates
 from incremental_history import update_history
 
-FIELDS=('sim_return','sim_value','sim_initial','sim_capital','sim_trade_pnl','sim_history','sim_pending','sim_asof','sim_status','sim_start','sim_buy_date','sim_buy','sim_qty','sim_sell_date','sim_sell','sim_pnl','entry_structure','entry_trigger','entry_invalidation','entry_distance','entry_risk','entry_asof','entry_state','entry_basis','symbol','ticker','security_name','group','lead_days','close','change','market_cap_basic','Volatility.W','Value.Traded','average_volume_10d_calc','Value.Traded|1W','Perf.1M','premarket_change','scan_date','sector','history_last_seen','setup_status','setup_distance','setup_trigger','setup_invalidation','setup_risk','setup_asof','setup_reason','setup_tier','setup_sort_distance','chart')
+FIELDS=('chart_error','sim_return','sim_value','sim_initial','sim_capital','sim_trade_pnl','sim_history','sim_pending','sim_asof','sim_status','sim_start','sim_buy_date','sim_buy','sim_qty','sim_sell_date','sim_sell','sim_pnl','entry_structure','entry_trigger','entry_invalidation','entry_distance','entry_risk','entry_asof','entry_state','entry_basis','symbol','ticker','security_name','group','lead_days','close','change','market_cap_basic','Volatility.W','Value.Traded','average_volume_10d_calc','Value.Traded|1W','Perf.1M','premarket_change','scan_date','sector','history_last_seen','setup_status','setup_distance','setup_trigger','setup_invalidation','setup_risk','setup_asof','setup_reason','setup_tier','setup_sort_distance','chart')
 
 
 def extra_securities():
@@ -112,6 +112,7 @@ def build(report,cache,output,state,today=None,attempts=None,require_all=False):
         def project(row,historical=False):
             row=dict(row,history_last_seen=archive.get(mode,{}).get(row['symbol'],{}).get('history_last_seen'))
             row['chart']=charts.get(row['symbol'])
+            row['chart_error']=None if row['chart'] else (chart_errors.get(row['symbol']) or (attempts or {}).get('errors',{}).get(row['symbol']) or '暂无有效日线；后续更新会重试')
             runs=lead_runs.get(row['symbol'],{})
             date=row.get('scan_date') if mode=='Potent' else max(runs,default=None)
             row['lead_days']=runs.get(date) or None if row.get('group')=='Lead' else None
@@ -121,6 +122,7 @@ def build(report,cache,output,state,today=None,attempts=None,require_all=False):
         preset['history']=[project(r,True) for r in preset['history']]
     dates=sorted({r.get('scan_date','') for r in modes['Potent']['current'] if r.get('scan_date')})
     manifest=dict(schema=1,fetched=report['fetched'],built_utc=dt.datetime.now(dt.timezone.utc).isoformat(),complete_session=dates[-1] if dates else None,scope=report['scope'],matched=len(report['rows']),unmatched=len(report['missing']),chart_count=len(charts),modes=modes,download_summary=attempts or {})
+    manifest['history_health']=dict(missing_current=missing_current,download_errors=(attempts or {}).get('failed',0))
     manifest['watchlist']=[dict(security,chart=charts.get(security['symbol']),**watch_prices.get(security['symbol'],{}),**assessments.get(security['symbol'],{})) for security in extra_securities()]
     status_path=cache/'directory_status.json'
     manifest['directory_status']=json.loads(status_path.read_text(encoding='utf-8')) if status_path.exists() else {}
@@ -185,7 +187,7 @@ def refresh(cache,output,state,max_charts=0):
     summary=dict(limit='all',attempted=len(ordered),successful=len(results),failed=len(failures),required_date=required,errors=failures,cached=sum(v['status']=='cached' for v in results.values()),incremental=sum(v['status']=='incremental' for v in results.values()),initial=sum(v['status']=='initial' for v in results.values()))
     write_json(state/'download_report.json',summary)
     write_json(cache/'martin_report.json',report)
-    result=build(report,cache,output,state,today,summary,require_all=True)
+    result=build(report,cache,output,state,today,summary,require_all=False)
     print(json.dumps(dict(fetched=fetched,charts=result['chart_count'],counts={m:len(v['current']) for m,v in result['modes'].items()},chart_downloads=result['download_summary']),ensure_ascii=True))
 
 
