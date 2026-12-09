@@ -1,7 +1,7 @@
 name: Daily watchlist and GitHub Pages
 on:
   schedule:
-    - cron: '40 23 * * *'
+    - cron: '17 0,22,23 * * *'
   workflow_dispatch:
   push:
     branches: [main]
