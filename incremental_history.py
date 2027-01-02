@@ -52,7 +52,15 @@ def update_history(security,cache,today,required_date,fetch=fetch_range,full=loa
         return dict(status='initial',symbol=security['symbol'],asof=data['rows'][-1]['date'],added=len(data['rows']))
     anchor=old['rows'][-1]
     # Only one already cached bar is fetched to confirm source/adjustment consistency.
-    incoming=fetch(security,dt.date.fromisoformat(anchor['date']),today,old['source'])
+    try:
+        incoming=fetch(security,dt.date.fromisoformat(anchor['date']),today,old['source'])
+    except Exception:
+        # Full reload may select Yahoo if Nasdaq is unavailable. Never stitch providers.
+        data=full(security,cache,force=True,today=today)
+        if data.get('warning') or data['rows'][-1]['date']<str(required_date):
+            raise ValueError('增量源不可用，备用完整刷新未覆盖所需交易日；保留旧缓存')
+        return dict(status='source_recovery',symbol=security['symbol'],asof=data['rows'][-1]['date'],added=0)
+
     dates=[r['date'] for r in incoming]
     if dates!=sorted(set(dates)):raise ValueError('增量日期重复或乱序')
     overlap=next((r for r in incoming if r['date']==anchor['date']),None)
